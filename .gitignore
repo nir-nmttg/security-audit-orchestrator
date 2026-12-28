@@ -1,0 +1,18 @@
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Runtime / Secrets / Local artifacts
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+runs/
+artifacts/
+*.log
+tmp/
+.tmp/
