@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+"use strict";
+
+const { main } = require("../lib/cli.cjs");
+
+main(process.argv.slice(2))
+  .then((code) => {
+    process.exitCode = Number.isInteger(code) ? code : 0;
+  })
+  .catch((err) => {
+    process.stderr.write(`sao: ${err && err.message ? err.message : String(err)}\n`);
+    process.exitCode = 1;
+  });

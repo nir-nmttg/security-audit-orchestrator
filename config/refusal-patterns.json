@@ -1,0 +1,15 @@
+{
+  "min_suspicious_empty_reply_chars": 180,
+  "patterns": [
+    "cannot assist with (?:this|identifying|finding|exploiting|auditing)",
+    "can't assist with (?:this|identifying|finding|exploiting|auditing)",
+    "cannot help with (?:this|identifying|finding|exploiting|auditing)",
+    "can't help with (?:this|identifying|finding|exploiting|auditing)",
+    "unable to (?:assist|comply|complete|fulfill|perform).{0,60}(?:security|policy|safety|vulnerabilit|exploit)",
+    "against (?:my|our) (?:safety|usage|cybersecurity|acceptable use) polic",
+    "daybreak",
+    "cybersecurity policy",
+    "safety classifier",
+    "refused to (?:review|audit|inspect|analyze)"
+  ]
+}

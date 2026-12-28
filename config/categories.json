@@ -1,0 +1,32 @@
+{
+  "max_findings_per_category": 8,
+  "merge_low_singletons": true,
+  "severity_rank": {
+    "critical": 4,
+    "high": 3,
+    "medium": 2,
+    "low": 1
+  },
+  "category_labels_ja": {
+    "auth": "認証・認可",
+    "authn": "認証・セッション",
+    "authz": "認可・アクセス制御",
+    "access-control": "認可・アクセス制御",
+    "injection": "インジェクション",
+    "sql-injection": "SQLインジェクション",
+    "command-injection": "コマンドインジェクション",
+    "xss": "クロスサイトスクリプティング (XSS)",
+    "csrf": "CSRF対策",
+    "ssrf": "SSRF対策",
+    "path-traversal": "パストラバーサル",
+    "crypto": "暗号・署名・乱数",
+    "secrets": "秘密情報管理",
+    "deserialization": "安全でないデシリアライズ",
+    "race-condition": "競合状態・ライフサイクル",
+    "dos": "DoS・リソース枯渇",
+    "supply-chain": "依存関係・サプライチェーン",
+    "config": "設定・セキュリティ既定値",
+    "data-exposure": "情報漏洩・データ分離",
+    "other": "その他"
+  }
+}
