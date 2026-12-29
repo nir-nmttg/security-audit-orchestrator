@@ -116,3 +116,47 @@ test("pipeline: resolveRunDir selects newest run by created_at instead of lexico
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });
+
+test("common: verifyManagedUpstream fails closed on missing lock, SHA mismatch, or modified tracked file", () => {
+  const { verifyManagedUpstream } = require("../lib/common.cjs");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sao-vup-"));
+  const prevLock = process.env.SAO_UPSTREAM_LOCK;
+  const prevRoot = process.env.SAO_UPSTREAM_ROOT;
+  const prevSkill = process.env.SAO_UPSTREAM_SKILL_DIR;
+  delete process.env.SAO_UPSTREAM_SKILL_DIR;
+  try {
+    const upDir = path.join(tmp, "up");
+    const runAgentsRel = path.join("skills", "security-audit", "delegate", "run-agents.cjs");
+    fs.mkdirSync(path.join(upDir, path.dirname(runAgentsRel)), { recursive: true });
+    fs.writeFileSync(path.join(upDir, runAgentsRel), "// v1\n", "utf8");
+    childProcess.spawnSync("git", ["-C", upDir, "init", "-b", "main", "-q"]);
+    childProcess.spawnSync("git", ["-C", upDir, "-c", "user.name=t", "-c", "user.email=t@t", "add", "."]);
+    childProcess.spawnSync("git", ["-C", upDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "v1"]);
+    const sha = childProcess.spawnSync("git", ["-C", upDir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+
+    const lockFile = path.join(tmp, "upstream.lock.json");
+    process.env.SAO_UPSTREAM_LOCK = lockFile;
+    process.env.SAO_UPSTREAM_ROOT = upDir;
+
+    // Missing lock -> fails closed
+    assert.equal(verifyManagedUpstream().ok, false);
+
+    // Valid lock + clean matching repo -> passes
+    writeJsonAtomic(lockFile, { repository: "https://example.com/r.git", commit: sha, skill_subpath: "skills/security-audit" });
+    assert.equal(verifyManagedUpstream().ok, true);
+
+    // Tampered tracked file -> fails closed
+    fs.writeFileSync(path.join(upDir, runAgentsRel), "// modified\n", "utf8");
+    assert.equal(verifyManagedUpstream().ok, false);
+    childProcess.spawnSync("git", ["-C", upDir, "checkout", "--", runAgentsRel]);
+
+    // Wrong commit in lock -> fails closed
+    writeJsonAtomic(lockFile, { repository: "https://example.com/r.git", commit: "0".repeat(40), skill_subpath: "skills/security-audit" });
+    assert.equal(verifyManagedUpstream().ok, false);
+  } finally {
+    if (prevLock === undefined) delete process.env.SAO_UPSTREAM_LOCK; else process.env.SAO_UPSTREAM_LOCK = prevLock;
+    if (prevRoot === undefined) delete process.env.SAO_UPSTREAM_ROOT; else process.env.SAO_UPSTREAM_ROOT = prevRoot;
+    if (prevSkill === undefined) delete process.env.SAO_UPSTREAM_SKILL_DIR; else process.env.SAO_UPSTREAM_SKILL_DIR = prevSkill;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

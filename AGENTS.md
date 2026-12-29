@@ -8,7 +8,7 @@
    - リトライ制御、状態管理、原本 JSON 照合、GitHub Issue 安全ゲートはすべて `lib/*.cjs`（Node.js 標準ライブラリのみ、外部 npm 依存ゼロ）に置く。
    - OpenCode コマンド・エージェント定義（`opencode/`）は対話・`sao` CLI 呼び出し・結果説明に専念する。
 2. **upstream（Cloudflare `security-audit-skill`）の無改造ピン留め**
-   - `vendor/security-audit-skill` は git submodule としてコミット SHA を固定し、直接編集・フォークしない。
+   - `upstream.lock.json` でコミット SHA を固定し、`scripts/sync-upstream.sh` によって `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ無改造配置する（直接編集・フォークしない）。
    - 旧 `~/.agents/skills/security-audit/` を上書き・削除しない。
 3. **他社モデルフォールバックの安全契約**
    - 停止パケットは**無加工のまま**次モデルへ渡す（言い換えや回避加工を行わない）。

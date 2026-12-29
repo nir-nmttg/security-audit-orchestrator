@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# リポジトリを origin の既定ブランチまで fast-forward し、submodule 同期・再リンク・診断を実行する。
+# リポジトリを origin の既定ブランチまで fast-forward し、upstream 同期・再リンク・診断を実行する。
 set -euo pipefail
 
 script_root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -110,11 +110,8 @@ main() {
   else
     echo "${before:0:12} → ${after:0:12} に更新しました。"
   fi
-  git -C "$repo_root" submodule sync --recursive </dev/null
-  git -C "$repo_root" submodule update --init --recursive </dev/null
-
   echo
-  echo "## リンク"
+  echo "## リンク・upstream 同期"
   echo
   bash "$repo_root/scripts/link-skills.sh"
 

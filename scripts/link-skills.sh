@@ -2,14 +2,15 @@
 # OpenCode 用コマンド・エージェント定義と専用 CLI (sao) をシンボリックリンクで導入・解除する。
 #
 # 使い方:
-#   scripts/link-skills.sh [--backup-replace]
+#   scripts/link-skills.sh [--backup-replace] [--no-upstream]
 #   scripts/link-skills.sh --unlink
-#   scripts/link-skills.sh --check
+#   scripts/link-skills.sh --check [--no-upstream]
 set -euo pipefail
 
-usage='使い方: scripts/link-skills.sh [--backup-replace] | --unlink | --check'
+usage='使い方: scripts/link-skills.sh [--backup-replace] [--no-upstream] | --unlink | --check [--no-upstream]'
 mode="install"
 backup_replace=false
+sync_upstream=true
 
 for arg in "$@"; do
   case "$arg" in
@@ -17,6 +18,9 @@ for arg in "$@"; do
     --backup-replace)
       $backup_replace && { echo "$usage" >&2; exit 2; }
       backup_replace=true ;;
+    --no-upstream)
+      $sync_upstream || { echo "$usage" >&2; exit 2; }
+      sync_upstream=false ;;
     --unlink)
       [[ $mode == install ]] || { echo "$usage" >&2; exit 2; }
       mode="unlink" ;;
@@ -31,6 +35,10 @@ for arg in "$@"; do
 done
 
 if [[ $mode != install ]] && $backup_replace; then
+  echo "$usage" >&2
+  exit 2
+fi
+if [[ $mode == unlink ]] && ! $sync_upstream; then
   echo "$usage" >&2
   exit 2
 fi
@@ -167,6 +175,11 @@ if [[ -f "$root/opencode/agents/security-audit-orchestrator.md" ]]; then
 fi
 
 status=0
+# 通常導入ではリンク変更・退避の前に upstream 同期を完了させ、失敗時に既存リンク構成を壊さない
+if [[ $mode == install ]] && $sync_upstream; then
+  bash "$root/scripts/sync-upstream.sh" || exit 1
+fi
+
 for entry in "${entries[@]}"; do
   IFS='|' read -r src_rel dest_dir name <<<"$entry"
   case "$mode" in
@@ -175,6 +188,10 @@ for entry in "${entries[@]}"; do
     check)   check_one "$src_rel" "$dest_dir" "$name" || status=1 ;;
   esac
 done
+
+if [[ $mode == check ]] && $sync_upstream; then
+  bash "$root/scripts/sync-upstream.sh" --check || status=1
+fi
 
 if [[ $mode == install && $status -eq 0 ]]; then
   if ! command -v sao >/dev/null 2>&1; then

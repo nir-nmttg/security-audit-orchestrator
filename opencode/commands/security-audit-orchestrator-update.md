@@ -1,5 +1,5 @@
 ---
-description: security-audit-orchestrator を最新版へ fast-forward 更新し、submodule 同期・再リンク・診断を実行する
+description: security-audit-orchestrator を最新版へ fast-forward 更新し、upstream 同期・再リンク・診断を実行する
 agent: security-audit-orchestrator
 model: ollama/muse-glimmer-1.5:latest#high
 ---
