@@ -22,7 +22,7 @@ flowchart TD
 - **ローカル LLM オーケストレーター + 決定論コア (`sao`)**: OpenCode 上のローカル LLM（`Muse Glimmer 1.5`）が対話と日本語報告を担当し、リトライ制御・台帳記録・原本照合・Issue 安全ゲートは Node.js 標準ライブラリのみで構成された `sao` CLI が決定論的に実行します。
 - **他社モデルフォールバック（最大 2 回リトライ）**: Cloudflare `security-audit-skill` の最新版（`main` 追従）に含まれる `delegate/run-agents.cjs` を無改造でラップし、停止したパケットのみを優先順（推奨: `Astra → Neon → Opus`）で他社モデルへ引き継ぎます。有効 JSON を装った実質拒否の検知や、大量失敗時のサーキットブレーカーも備えています。
 - **日本語レポートとカテゴリ別 Markdown**: 所見を「まとめて対応できる粒度（カテゴリ × コンポーネント）」に仕分けて Markdown 化し、所見 1 件ごとにローカル Ollama で日本語翻訳します（ID・重要度・ファイル行番号は原本 JSON から厳格に検証）。全モデルで停止した項目は `90-未調査ユニット.md` へ分離し、「問題なし」と誤認させません。
-- **多層安全ゲート付き GitHub Issue 作成**: 事前確認と作成直前の承認トークンによる 2 段階確認、非公開（`PRIVATE`）リポジトリ強制チェック、秘密情報スキャン、隠しマーカーによる重複防止・冪等再開を実装しています。
+- **多層安全ゲート付き GitHub Issue 作成**: 開始前の Issue 化希望確認に加え、作成直前の `plan`（dry-run）→ 承認トークン付き `create` の 2 段階ゲート、非公開（`PRIVATE`）リポジトリ強制チェック、秘密情報スキャン、承認後改変検知、隠しマーカーによる重複防止・冪等再開を実装しています。
 
 ## 前提条件
 
@@ -42,7 +42,8 @@ flowchart TD
 ### 1. リポジトリの取得
 
 ```bash
-git clone <リポジトリURL>
+REPO_URL="https://github.com/<owner>/security-audit-orchestrator.git"
+git clone "$REPO_URL"
 cd security-audit-orchestrator
 ```
 
@@ -52,7 +53,7 @@ cd security-audit-orchestrator
 scripts/link-skills.sh
 ```
 
-以下がシンボリックリンクで配置され、あわせて `config/upstream.json` で指定した Cloudflare `security-audit-skill` の最新版（`main`）が `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ自動取得されます（既存の管理外ファイル・リンクは上書きせず保護します。リンクの退避置換は `--backup-replace`、upstream 同期を省略する場合は `--no-upstream` を指定してください）。
+以下がシンボリックリンクで配置され、あわせて `config/upstream.json` で指定した Cloudflare `security-audit-skill` の最新版（`main`）が `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ自動取得されます（既存の管理外ファイル・リンクは上書きせず保護します。リンクの退避置換は `--backup-replace`、状態確認は `--check`、upstream 同期を省略する場合は `--no-upstream` を指定してください）。
 
 - `~/.local/bin/sao`
 - `~/.config/opencode/commands/security-audit-orchestrator.md`
@@ -72,7 +73,7 @@ sao doctor --self-test --providers astra,neon,opus
 
 ### 4. 更新と解除
 
-- **Cloudflare スキルだけ最新化**: `sao sync-upstream`（`/security-audit-orchestrator` 実行時にもステップ 1 で自動最新化されます。バージョンが上がった際は `self-test` が自動で再要求されます）
+- **Cloudflare スキルだけ最新化・確認**: `sao sync-upstream` / `sao sync-upstream --check`（`/security-audit-orchestrator` 実行時にもステップ 1 で自動最新化されます。バージョンが上がった際は `self-test` が自動で再要求されます）
 - **OpenCode 内から更新**: `/security-audit-orchestrator-update`
 - **OpenCode 内から診断**: `/security-audit-orchestrator-check`
 - **ターミナルから更新**: `scripts/update-skills.sh`（既定ブランチのクリーンなメイン checkout でのみ `--ff-only` 更新 → upstream 同期 → 再リンク → 診断を実行）
@@ -94,34 +95,76 @@ sao doctor --self-test --providers astra,neon,opus
 ### ターミナルから直接 `sao` CLI を使う
 
 ```bash
-# 事前確認
-sao preflight --repo /path/to/target --order astra,neon,opus
+TARGET_REPO="/path/to/target"
 
-# 監査開始（バックグラウンド実行）
-sao start --repo /path/to/target --order astra,neon,opus --want-issues
+# 事前確認（モノレポ時は --scope <path> で対象を絞れます）
+sao preflight --repo "$TARGET_REPO" --order astra,neon,opus
 
-# 進捗確認
-sao status --run <RUN_ID>
+# 監査開始（既定はバックグラウンド実行）
+sao start --repo "$TARGET_REPO" --order astra,neon,opus --want-issues
 
-# 中断時の途中再開
-sao resume --run <RUN_ID>
+# 進捗確認（--run 省略時は最新の実行フォルダを参照）
+RUN_ID="example-run-id"
+sao status --run "$RUN_ID"
 
-# Issue 作成計画（dry-run）→ 最終作成
-sao issues plan --run <RUN_ID>
-sao issues create --run <RUN_ID> --confirm-token <TOKEN>
+# 中断時の途中再開（--foreground でフォアグラウンド実行可）
+sao resume --run "$RUN_ID"
+
+# 日本語サマリとカテゴリ別 Markdown の再生成・検証（翻訳を省略する場合は --skip-translate を明示）
+sao report --run "$RUN_ID"
+
+# バージョン確認
+sao version
+```
+
+主なサブコマンドとオプション（詳細は `sao --help` を参照）:
+
+| サブコマンド | 主なオプション | 補足 |
+| --- | --- | --- |
+| `sync-upstream` | `--check` | upstream の最新化・状態確認 |
+| `doctor` | `--self-test`, `--providers <a,b,c>`, `--skip-login`, `--json` | 環境・認証・隔離テスト診断 |
+| `preflight` | `--repo <dir>`, `--order <a,b,c>`, `--scope <path>`, `--skip-self-test`, `--skip-login`, `--json` | 監査前の前提検査 |
+| `start` | `--repo <dir>`, `--order <a,b,c>`, `--want-issues`, `--quick`, `--scope <path>`, `--exclude <path>`, `--accept-symlinks`, `--skip-translate`, `--foreground` | `--skip-self-test` / `--skip-login` は指定不可 |
+| `status` | `--run <run-id\|dir>` | 進行状況・`NEXT:` 表示 |
+| `resume` | `--run <run-id\|dir>`, `--foreground` | 中断・未完了ランの再開 |
+| `report` | `--run <run-id\|dir>`, `--skip-translate` | `state.skip_translate` は引き継がないため、翻訳省略時は再指定が必要 |
+| `issues plan` | `--run <run-id\|dir>`, `--repo <owner/name>`, `--json` | dry-run と承認トークン生成 |
+| `issues create` | `--run <run-id\|dir>`, `--confirm-token <token>`, `--repo <owner/name>`, `--json` | `--repo` 指定時は `plan` 時と一致が必要 |
+
+GitHub Issue を作成する場合は、必ず `plan`（dry-run）で内容と承認トークンを確認してから `create` を実行します。
+
+```bash
+# 1. Issue 作成計画（dry-run）と承認トークンの確認
+sao issues plan --run "$RUN_ID"
+
+# 2. 最終承認後に作成実行
+CONFIRM_TOKEN="example-approval-token"
+sao issues create --run "$RUN_ID" --confirm-token "$CONFIRM_TOKEN"
 ```
 
 実行成果物は対象リポジトリを汚さないよう `~/.local/state/security-audit-orchestrator/runs/<RUN_ID>/` に保存されます。
 
+> [!NOTE]
+> - 初期状態（`INITIALIZED`）を超えた後に中断した監査を `sao resume` で再開する際、対象リポジトリのコミットまたは Cloudflare upstream のバージョンが開始時から変わっていると、版混在を防ぐため再開は拒否されます。既定のバックグラウンド再開では `RESUMED` 表示後にワーカー内で拒否されるため、`sao status --run "$RUN_ID"` の `ERROR:`（即時確認する場合は `--foreground`）で確認し、拒否時は `sao start` で新しい監査を実行してください。
+> - `--want-issues` は完了時の `NEXT:` 案内を切り替えるためのフラグです。付与せずに開始した監査でも、完了後に `sao issues plan` → `sao issues create` を実行できます。
+
 ## 設定のカスタマイズ
 
 デフォルト設定は `config/models.json`・`config/categories.json`・`config/refusal-patterns.json` にあります。
-ユーザー固有の上書き（モデル ID 変更や将来的な `gemini` CLI 切替など）は、`~/.config/security-audit-orchestrator/models.json` 等を配置するとマージして読み込まれます。
+ユーザー固有の上書き（モデル ID 変更や将来的な `gemini` CLI 切替など）は、`~/.config/security-audit-orchestrator/models.json` 等を配置すると読み込まれます。
+
+- **マージ規則**: オブジェクトは再帰的にマージされますが、**配列は丸ごと置換**されます（例: `default_order` や `refusal-patterns.json` の `patterns`）。
+- **安全上限**: `max_fallback_retries` を上書きしても、コード側で別モデル最大 2 回（計最大 3 モデル）の上限が強制されます。
+- **`config/upstream.json`**: `~/.config/security-audit-orchestrator/` からの自動マージ対象外です（変更が必要な場合は環境変数 `SAO_UPSTREAM_CONFIG` で指定します）。
 
 ## テスト
 
+一部の結合テストは管理済み upstream を参照するため、未取得の場合は先に `scripts/sync-upstream.sh` を実行してからテストを走らせてください。
+
 ```bash
 npm test
+for s in scripts/*.sh; do bash -n "$s" || exit 1; done
+git diff --check
 ```
 
 ## ライセンス

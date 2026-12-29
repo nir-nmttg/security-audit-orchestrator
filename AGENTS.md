@@ -28,6 +28,6 @@
 
 - 変更後は必ず以下を実行して全通過を確認する。
   - `npm test`（`node --test tests/*.test.cjs`）
-  - `bash -n scripts/*.sh`
+  - `for s in scripts/*.sh; do bash -n "$s" || exit 1; done`
   - `git diff --check`
 - テスト用フィクスチャに自社サービスのコード・実脆弱性情報・秘密情報を含めないこと。
