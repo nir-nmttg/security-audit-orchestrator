@@ -86,12 +86,10 @@ test("link-skills.sh: default install and --check integrate with sync-upstream.s
     childProcess.spawnSync("git", ["-C", originRepo, "init", "-b", "main", "-q"]);
     childProcess.spawnSync("git", ["-C", originRepo, "-c", "user.name=t", "-c", "user.email=t@t", "add", "."]);
     childProcess.spawnSync("git", ["-C", originRepo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]);
-    const sha = childProcess.spawnSync("git", ["-C", originRepo, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
-
-    const lockFile = path.join(tmp, "upstream.lock.json");
+    const cfgFile = path.join(tmp, "upstream.json");
     fs.writeFileSync(
-      lockFile,
-      JSON.stringify({ name: "fixture", repository: originRepo, commit: sha, skill_subpath: "skills/security-audit" }),
+      cfgFile,
+      JSON.stringify({ name: "fixture", repository: originRepo, branch: "main", skill_subpath: "skills/security-audit" }),
       "utf8"
     );
 
@@ -103,13 +101,13 @@ test("link-skills.sh: default install and --check integrate with sync-upstream.s
       OPENCODE_CONFIG_DIR: ocDir,
       SAO_BIN_DIR: binDir,
       XDG_STATE_HOME: path.join(tmp, "state"),
-      SAO_UPSTREAM_LOCK: lockFile,
+      SAO_UPSTREAM_CONFIG: cfgFile,
       SAO_UPSTREAM_ROOT: upRoot,
       PATH: `${binDir}:${process.env.PATH || ""}`,
     };
 
     // Failing upstream sync MUST NOT create links
-    const badEnv = { ...env, SAO_UPSTREAM_LOCK: path.join(tmp, "missing.lock.json") };
+    const badEnv = { ...env, SAO_UPSTREAM_CONFIG: path.join(tmp, "missing.json") };
     const rFail = runLink([], badEnv);
     assert.notEqual(rFail.status, 0);
     assert.equal(fs.existsSync(path.join(binDir, "sao")), false);

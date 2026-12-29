@@ -117,10 +117,10 @@ test("pipeline: resolveRunDir selects newest run by created_at instead of lexico
   }
 });
 
-test("common: verifyManagedUpstream fails closed on missing lock, SHA mismatch, or modified tracked file", () => {
+test("common: verifyManagedUpstream fails closed on missing config, missing repo, symlink, or modified tracked file", () => {
   const { verifyManagedUpstream } = require("../lib/common.cjs");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sao-vup-"));
-  const prevLock = process.env.SAO_UPSTREAM_LOCK;
+  const prevCfg = process.env.SAO_UPSTREAM_CONFIG;
   const prevRoot = process.env.SAO_UPSTREAM_ROOT;
   const prevSkill = process.env.SAO_UPSTREAM_SKILL_DIR;
   delete process.env.SAO_UPSTREAM_SKILL_DIR;
@@ -132,17 +132,16 @@ test("common: verifyManagedUpstream fails closed on missing lock, SHA mismatch, 
     childProcess.spawnSync("git", ["-C", upDir, "init", "-b", "main", "-q"]);
     childProcess.spawnSync("git", ["-C", upDir, "-c", "user.name=t", "-c", "user.email=t@t", "add", "."]);
     childProcess.spawnSync("git", ["-C", upDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "v1"]);
-    const sha = childProcess.spawnSync("git", ["-C", upDir, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
 
-    const lockFile = path.join(tmp, "upstream.lock.json");
-    process.env.SAO_UPSTREAM_LOCK = lockFile;
+    const cfgFile = path.join(tmp, "upstream.json");
+    process.env.SAO_UPSTREAM_CONFIG = cfgFile;
     process.env.SAO_UPSTREAM_ROOT = upDir;
 
-    // Missing lock -> fails closed
+    // Missing config -> fails closed
     assert.equal(verifyManagedUpstream().ok, false);
 
-    // Valid lock + clean matching repo -> passes
-    writeJsonAtomic(lockFile, { repository: "https://example.com/r.git", commit: sha, skill_subpath: "skills/security-audit" });
+    // Valid config + clean git repo -> passes
+    writeJsonAtomic(cfgFile, { repository: "https://example.com/r.git", branch: "main", skill_subpath: "skills/security-audit" });
     assert.equal(verifyManagedUpstream().ok, true);
 
     // Tampered tracked file -> fails closed
@@ -150,11 +149,13 @@ test("common: verifyManagedUpstream fails closed on missing lock, SHA mismatch, 
     assert.equal(verifyManagedUpstream().ok, false);
     childProcess.spawnSync("git", ["-C", upDir, "checkout", "--", runAgentsRel]);
 
-    // Wrong commit in lock -> fails closed
-    writeJsonAtomic(lockFile, { repository: "https://example.com/r.git", commit: "0".repeat(40), skill_subpath: "skills/security-audit" });
+    // Symlink upstream root -> fails closed
+    const symDir = path.join(tmp, "up-link");
+    fs.symlinkSync(upDir, symDir);
+    process.env.SAO_UPSTREAM_ROOT = symDir;
     assert.equal(verifyManagedUpstream().ok, false);
   } finally {
-    if (prevLock === undefined) delete process.env.SAO_UPSTREAM_LOCK; else process.env.SAO_UPSTREAM_LOCK = prevLock;
+    if (prevCfg === undefined) delete process.env.SAO_UPSTREAM_CONFIG; else process.env.SAO_UPSTREAM_CONFIG = prevCfg;
     if (prevRoot === undefined) delete process.env.SAO_UPSTREAM_ROOT; else process.env.SAO_UPSTREAM_ROOT = prevRoot;
     if (prevSkill === undefined) delete process.env.SAO_UPSTREAM_SKILL_DIR; else process.env.SAO_UPSTREAM_SKILL_DIR = prevSkill;
     fs.rmSync(tmp, { recursive: true, force: true });

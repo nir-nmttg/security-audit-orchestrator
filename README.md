@@ -20,7 +20,7 @@ flowchart TD
 ## 主な特徴
 
 - **ローカル LLM オーケストレーター + 決定論コア (`sao`)**: OpenCode 上のローカル LLM（`Muse Glimmer 1.5`）が対話と日本語報告を担当し、リトライ制御・台帳記録・原本照合・Issue 安全ゲートは Node.js 標準ライブラリのみで構成された `sao` CLI が決定論的に実行します。
-- **他社モデルフォールバック（最大 2 回リトライ）**: `upstream.lock.json` で固定した Cloudflare `security-audit-skill` の `delegate/run-agents.cjs` を無改造でラップし、停止したパケットのみを優先順（推奨: `Astra → Neon → Opus`）で他社モデルへ引き継ぎます。有効 JSON を装った実質拒否の検知や、大量失敗時のサーキットブレーカーも備えています。
+- **他社モデルフォールバック（最大 2 回リトライ）**: Cloudflare `security-audit-skill` の最新版（`main` 追従）に含まれる `delegate/run-agents.cjs` を無改造でラップし、停止したパケットのみを優先順（推奨: `Astra → Neon → Opus`）で他社モデルへ引き継ぎます。有効 JSON を装った実質拒否の検知や、大量失敗時のサーキットブレーカーも備えています。
 - **日本語レポートとカテゴリ別 Markdown**: 所見を「まとめて対応できる粒度（カテゴリ × コンポーネント）」に仕分けて Markdown 化し、所見 1 件ごとにローカル Ollama で日本語翻訳します（ID・重要度・ファイル行番号は原本 JSON から厳格に検証）。全モデルで停止した項目は `90-未調査ユニット.md` へ分離し、「問題なし」と誤認させません。
 - **多層安全ゲート付き GitHub Issue 作成**: 事前確認と作成直前の承認トークンによる 2 段階確認、非公開（`PRIVATE`）リポジトリ強制チェック、秘密情報スキャン、隠しマーカーによる重複防止・冪等再開を実装しています。
 
@@ -46,13 +46,13 @@ git clone <リポジトリURL>
 cd security-audit-orchestrator
 ```
 
-### 2. OpenCode へリンク導入（Cloudflare upstream の自動取得・固定込み）
+### 2. OpenCode へリンク導入（Cloudflare upstream の最新取得込み）
 
 ```bash
 scripts/link-skills.sh
 ```
 
-以下がシンボリックリンクで配置され、あわせて `upstream.lock.json` にピン留めされた Cloudflare `security-audit-skill` が `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ自動取得されます（既存の管理外ファイル・リンクは上書きせず保護します。リンクの退避置換は `--backup-replace`、upstream 同期を省略する場合は `--no-upstream` を指定してください）。
+以下がシンボリックリンクで配置され、あわせて `config/upstream.json` で指定した Cloudflare `security-audit-skill` の最新版（`main`）が `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ自動取得されます（既存の管理外ファイル・リンクは上書きせず保護します。リンクの退避置換は `--backup-replace`、upstream 同期を省略する場合は `--no-upstream` を指定してください）。
 
 - `~/.local/bin/sao`
 - `~/.config/opencode/commands/security-audit-orchestrator.md`
@@ -72,6 +72,7 @@ sao doctor --self-test --providers astra,neon,opus
 
 ### 4. 更新と解除
 
+- **Cloudflare スキルだけ最新化**: `sao sync-upstream`（`/security-audit-orchestrator` 実行時にもステップ 1 で自動最新化されます。バージョンが上がった際は `self-test` が自動で再要求されます）
 - **OpenCode 内から更新**: `/security-audit-orchestrator-update`
 - **OpenCode 内から診断**: `/security-audit-orchestrator-check`
 - **ターミナルから更新**: `scripts/update-skills.sh`（既定ブランチのクリーンなメイン checkout でのみ `--ff-only` 更新 → upstream 同期 → 再リンク → 診断を実行）
@@ -125,4 +126,4 @@ npm test
 
 ## ライセンス
 
-[MIT License](LICENSE)（`upstream.lock.json` で参照する `cloudflare/security-audit-skill` も MIT License）
+[MIT License](LICENSE)（`config/upstream.json` で参照する `cloudflare/security-audit-skill` も MIT License）

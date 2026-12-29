@@ -7,8 +7,9 @@
 1. **決定論コアとローカル LLM の分離**
    - リトライ制御、状態管理、原本 JSON 照合、GitHub Issue 安全ゲートはすべて `lib/*.cjs`（Node.js 標準ライブラリのみ、外部 npm 依存ゼロ）に置く。
    - OpenCode コマンド・エージェント定義（`opencode/`）は対話・`sao` CLI 呼び出し・結果説明に専念する。
-2. **upstream（Cloudflare `security-audit-skill`）の無改造ピン留め**
-   - `upstream.lock.json` でコミット SHA を固定し、`scripts/sync-upstream.sh` によって `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ無改造配置する（直接編集・フォークしない）。
+2. **upstream（Cloudflare `security-audit-skill`）の無改造・最新追従**
+   - `config/upstream.json` でリポジトリと追従ブランチ（`main`）を定義し、`scripts/sync-upstream.sh`（および `sao sync-upstream`）によって `~/.local/share/security-audit-orchestrator/vendor/security-audit-skill` へ常に最新版を無改造配置する（直接編集・フォークしない）。
+   - upstream のコミットが変わった場合は `self-test` キャッシュを自動失効させ、実行中の `run.lock` がある間の切替と途中再開時の版混在を拒否する。
    - 旧 `~/.agents/skills/security-audit/` を上書き・削除しない。
 3. **他社モデルフォールバックの安全契約**
    - 停止パケットは**無加工のまま**次モデルへ渡す（言い換えや回避加工を行わない）。

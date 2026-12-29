@@ -8,9 +8,9 @@ model: ollama/muse-glimmer-1.5:latest#high
 
 以下の手順を順番どおりに実行してください。
 
-## ステップ 1: 事前診断
+## ステップ 1: upstream 最新化と事前診断
 
-まず `sao doctor` を実行し、利用可能なサブエージェント CLI（`astra`・`neon`・`opus`）の認証状態と `--self-test` 状態を確認してください。
+まず `sao sync-upstream` を実行して Cloudflare の `security-audit-skill` を最新版へ更新し（オフライン等で失敗した場合はユーザーへ報告）、続けて `sao doctor` を実行して利用可能なサブエージェント CLI（`astra`・`neon`・`opus`）の認証状態と `--self-test` 状態を確認してください。
 
 ## ステップ 2: ユーザーへ確認（1 回のメッセージにまとめる）
 
