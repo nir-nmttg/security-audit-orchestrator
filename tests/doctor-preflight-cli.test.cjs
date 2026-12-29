@@ -6,7 +6,18 @@ const childProcess = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { parseGitHubRepo, redactSecretsInText, scanSecretsInText, writeJsonAtomic } = require("../lib/common.cjs");
+const {
+  categoryFingerprintMarker,
+  deepMerge,
+  extractRecordedFindingIds,
+  findingIdsMarker,
+  loadConfig,
+  parseGitHubRepo,
+  redactSecretsInText,
+  resolveMaxModels,
+  scanSecretsInText,
+  writeJsonAtomic,
+} = require("../lib/common.cjs");
 const { parseFlags } = require("../lib/cli.cjs");
 const { checkSelfTestCacheEntry, evaluateAgyMacOsReadCaveat, saveSelfTestCache } = require("../lib/doctor.cjs");
 const { resolveRunDir } = require("../lib/pipeline.cjs");
@@ -159,5 +170,62 @@ test("common: verifyManagedUpstream fails closed on missing config, missing repo
     if (prevRoot === undefined) delete process.env.SAO_UPSTREAM_ROOT; else process.env.SAO_UPSTREAM_ROOT = prevRoot;
     if (prevSkill === undefined) delete process.env.SAO_UPSTREAM_SKILL_DIR; else process.env.SAO_UPSTREAM_SKILL_DIR = prevSkill;
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("common: deepMerge recursively merges objects, replaces arrays, blocks prototype pollution, and loadConfig rejects malformed user JSON", () => {
+  const merged = deepMerge(
+    { a: 1, nested: { x: 1, y: 2 }, arr: [1, 2] },
+    { nested: { y: 9, z: 3 }, arr: [9] }
+  );
+  assert.deepEqual(merged, { a: 1, nested: { x: 1, y: 9, z: 3 }, arr: [9] });
+
+  const malicious = JSON.parse(
+    '{"__proto__":{"polluted":true},"constructor":{"polluted":true},"prototype":{"polluted":true},"nested":{"__proto__":{"nestedPolluted":true},"y":2},"newBranch":{"__proto__":{"branchPolluted":true},"safe":true},"ok":1}'
+  );
+  const safeMerged = deepMerge({ ok: 0, nested: { x: 1 } }, malicious);
+  assert.equal(safeMerged.ok, 1);
+  assert.equal(({}).polluted, undefined);
+  assert.equal(Object.getPrototypeOf(safeMerged), Object.prototype);
+  assert.equal(safeMerged.polluted, undefined);
+  assert.equal(Object.getPrototypeOf(safeMerged.nested), Object.prototype);
+  assert.equal(safeMerged.nested.nestedPolluted, undefined);
+  assert.equal(Object.getPrototypeOf(safeMerged.newBranch), Object.prototype);
+  assert.equal(safeMerged.newBranch.branchPolluted, undefined);
+  assert.equal(safeMerged.newBranch.safe, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(safeMerged, "__proto__"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(safeMerged, "constructor"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(safeMerged, "prototype"), false);
+
+  assert.equal(resolveMaxModels({ max_fallback_retries: 10 }), 3);
+  assert.equal(resolveMaxModels({ max_fallback_retries: 0 }), 1);
+  assert.equal(resolveMaxModels({ max_fallback_retries: -5 }), 1);
+  assert.equal(resolveMaxModels({}), 3);
+
+  assert.equal(categoryFingerprintMarker("abc123"), "<!-- sao:category-fingerprint=abc123 -->");
+  const idsMarker = findingIdsMarker(["F-1", "F-2"]);
+  assert.equal(idsMarker, "<!-- sao:finding-ids=F-1,F-2 -->");
+  assert.deepEqual([...extractRecordedFindingIds(`body\n${idsMarker}\n`)], ["F-1", "F-2"]);
+
+  const prevCfg = process.env.XDG_CONFIG_HOME;
+  const tmpCfg = fs.mkdtempSync(path.join(os.tmpdir(), "sao-cfg-"));
+  process.env.XDG_CONFIG_HOME = tmpCfg;
+  try {
+    const userModels = path.join(tmpCfg, "security-audit-orchestrator", "models.json");
+    writeJsonAtomic(userModels, {
+      default_order: ["opus", "astra"],
+      orchestrator: { translate_timeout_seconds: 45 },
+    });
+    const loaded = loadConfig("models");
+    assert.deepEqual(loaded.default_order, ["opus", "astra"]);
+    assert.equal(loaded.orchestrator.translate_timeout_seconds, 45);
+    assert.equal(loaded.orchestrator.ollama_base_url, "http://127.0.0.1:11434");
+
+    fs.writeFileSync(userModels, "{bad json", "utf8");
+    assert.throws(() => loadConfig("models"), /ユーザー設定 .* の読み込みに失敗しました/);
+  } finally {
+    if (prevCfg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevCfg;
+    fs.rmSync(tmpCfg, { recursive: true, force: true });
   }
 });

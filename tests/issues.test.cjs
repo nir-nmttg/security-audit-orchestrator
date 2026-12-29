@@ -230,3 +230,40 @@ test("issues: idempotent retry after midpoint failure creates only remaining iss
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("issues: rejects repo rename/transfer mismatch and active issues.lock, and recovers from stale lock", () => {
+  const tmp = makeTempDir("sao-iss-lock-");
+  try {
+    setupRunWithCategories(tmp, [{ slug: "01-a", title: "[high] A", fingerprint: "fp-a", body: "# A" }]);
+    const ghState = path.join(tmp, "gh-state.json");
+    const gh = makeFakeGh(tmp, ghState);
+    writeJsonAtomic(ghState, {
+      repoView: { nameWithOwner: "nir-nmttg/private-svc", visibility: "PRIVATE", isPrivate: true, hasIssuesEnabled: true, isArchived: false },
+      issues: [],
+    });
+
+    const plan = planIssues({ runDir: tmp, ghCli: gh });
+
+    // Active lock with current live PID blocks concurrent createIssues
+    const lockPath = path.join(tmp, "issues.lock");
+    writeJsonAtomic(lockPath, { pid: process.pid });
+    assert.throws(
+      () => createIssues({ runDir: tmp, confirmToken: plan.approval_token, ghCli: gh }),
+      /既に PID .* で実行中です/
+    );
+
+    // Stale lock (dead PID) is automatically cleaned up, and repo transfer mismatch is rejected
+    writeJsonAtomic(lockPath, { pid: 999999 });
+    writeJsonAtomic(ghState, {
+      repoView: { nameWithOwner: "other-org/moved-svc", visibility: "PRIVATE", isPrivate: true, hasIssuesEnabled: true, isArchived: false },
+      issues: [],
+    });
+    assert.throws(
+      () => createIssues({ runDir: tmp, confirmToken: plan.approval_token, ghCli: gh }),
+      /改名・移転されています/
+    );
+    assert.equal(fs.existsSync(lockPath), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
